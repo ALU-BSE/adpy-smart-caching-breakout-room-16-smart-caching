@@ -56,9 +56,21 @@ class PostListView(APIView):
         # ---------------------------------------------------------------
 
         # REMOVE these two lines once you implement the cache below
-        posts = Post.objects.filter(status=Post.STATUS_PUBLISHED).select_related("author")
-        serializer = PostSerializer(posts, many=True)
-        return Response(serializer.data)
+        cache_key = "posts:list"
+
+        data = cache.get(cache_key)
+
+        if data is None:
+            posts = Post.objects.filter(
+                status=Post.STATUS_PUBLISHED
+            ).select_related("author")
+
+            serializer = PostSerializer(posts, many=True)
+            data = serializer.data
+
+            cache.set(cache_key, data, timeout=300)
+
+        return Response(data)
 
     def post(self, request):
         # ---------------------------------------------------------------
@@ -100,15 +112,28 @@ class PostDetailView(APIView):
         # ---------------------------------------------------------------
 
         # REMOVE these lines once you implement the cache below
-        try:
-            post = Post.objects.select_related("author").get(
-                id=post_id, status=Post.STATUS_PUBLISHED
-            )
-        except Post.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        cache_key = f"posts:detail:{post_id}"
 
-        serializer = PostSerializer(post)
-        return Response(serializer.data)
+        data = cache.get(cache_key)
+
+        if data is None:
+            try:
+                post = Post.objects.select_related("author").get(
+                    id=post_id,
+                    status=Post.STATUS_PUBLISHED
+                )
+            except Post.DoesNotExist:
+                return Response(
+                    {"detail": "Not found."},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+
+            serializer = PostSerializer(post)
+            data = serializer.data
+
+            cache.set(cache_key, data, timeout=600)
+
+        return Response(data)
 
 
 # ---------------------------------------------------------------------------

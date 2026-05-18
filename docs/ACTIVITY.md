@@ -75,8 +75,8 @@ python timing.py
 
 | Endpoint | First Request | Average |
 |----------|--------------|---------|
-| All Posts | ___ms | ___ms |
-| Single Post | ___ms | ___ms |
+| All Posts | 174.4ms | 117.7ms |
+| Single Post | 6.5ms | 6.6ms |
 
 You'll run this again after each level to see how much you've improved.
 
@@ -225,8 +225,8 @@ python timing.py
 
 | Endpoint | Before (Level 1) | After (Level 4) | Improvement |
 |----------|-----------------|-----------------|-------------|
-| All Posts | ___ms | ___ms | ___% faster |
-| Single Post | ___ms | ___ms | ___% faster |
+| All Posts | 117.7ms | ___ms | ___% faster |
+| Single Post | 6.6ms | ___ms | ___% faster |
 
 ---
 
