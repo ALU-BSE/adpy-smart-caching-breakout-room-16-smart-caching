@@ -84,6 +84,8 @@ class PostListView(APIView):
         if serializer.is_valid():
             serializer.save(author=request.user)
             # YOUR CACHE INVALIDATION CODE HERE
+            cache.delete("posts:list")
+
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -165,13 +167,25 @@ class MyDraftsView(APIView):
         # ---------------------------------------------------------------
 
         # REMOVE these lines once you implement the cache below
-        drafts = Post.objects.filter(
-            author=request.user,
-            status=Post.STATUS_DRAFT
-        ).select_related("author")
+        # SECURITY NOTE:
+        # Using a shared key like "my-drafts" for all users would allow
+        # one user to receive another user's cached draft data.
+        cache_key = f"user:{request.user.id}:drafts"
 
-        serializer = PostSerializer(drafts, many=True)
-        return Response(serializer.data)
+        data = cache.get(cache_key)
+
+        if data is None:
+            drafts = Post.objects.filter(
+                author=request.user,
+                status=Post.STATUS_DRAFT
+            ).select_related("author")
+
+            serializer = PostSerializer(drafts, many=True)
+            data = serializer.data
+
+            cache.set(cache_key, data, timeout=120)
+
+        return Response(data)
 
 
 # ---------------------------------------------------------------------------
