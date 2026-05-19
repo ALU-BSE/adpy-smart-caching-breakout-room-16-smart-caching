@@ -75,8 +75,8 @@ python timing.py
 
 | Endpoint | First Request | Average |
 |----------|--------------|---------|
-| All Posts | ___ms | ___ms |
-| Single Post | ___ms | ___ms |
+| All Posts | 174.4ms | 117.7ms |
+| Single Post | 6.5ms | 6.6ms |
 
 You'll run this again after each level to see how much you've improved.
 
@@ -141,6 +141,20 @@ Look at `BrokenDraftsView` at the bottom of `views.py`.
 
 _Your answer:_
 
+The bug is that `BrokenDraftsView` uses a shared cache key:
+
+```
+cache.get("my-drafts")
+```
+
+and
+
+```
+cache.set("my-drafts", data, timeout=120)
+```
+
+This means all users share the same cached draft data instead of having user-specific cache entries.
+
 ---
 
 > Walk through this exact scenario — what happens step by step?
@@ -149,17 +163,39 @@ _Your answer:_
 
 _Your answer:_
 
+1. Alice logs in and requests /api/posts/broken-drafts/
+2. The cache checks for "my-drafts"
+3. Cache miss occurs because nothing is cached yet
+4. The server queries Alice’s draft posts from the database
+5. Alice’s drafts are stored in cache under the shared key "my-drafts"
+6. Alice receives her correct draft data
+
+Then:
+
+7. Bob logs in and requests /api/posts/broken-drafts/
+8. The cache checks for "my-drafts"
+9. Cache hit occurs
+10. The cached data returned is Alice’s drafts
+11. Bob incorrectly receives Alice’s private draft posts
+
 ---
 
 > What is the real-world impact of this bug if it shipped to production?
 
 _Your answer:_
 
+If this bug shipped to production, it would cause a serious privacy and security breach because users could see other users’ private draft data through the shared cache.
+
 ---
 
 > What is the one-line fix?
 
 _Your answer:_
+
+Use a user-specific cache key:
+```
+cache_key = f"user:{request.user.id}:drafts"
+```
 
 ---
 
@@ -225,8 +261,8 @@ python timing.py
 
 | Endpoint | Before (Level 1) | After (Level 4) | Improvement |
 |----------|-----------------|-----------------|-------------|
-| All Posts | ___ms | ___ms | ___% faster |
-| Single Post | ___ms | ___ms | ___% faster |
+| All Posts | 117.7ms | 48.9ms | 58.5% faster |
+| Single Post | 6.6ms | 3.6ms | 45.5% faster |
 
 ---
 
@@ -236,22 +272,28 @@ Answer these before the debrief:
 
 1. Why did you use a **shared** key for `/api/posts/` but a **user-specific** key for `/my-drafts/`?
 
+   I used a shared cache key for `/api/posts/` because the published posts are public data and the response is the same for all users. I used a user-specific cache key for `/my-drafts/` because drafts are private data that belong to individual users. Using a shared key for drafts could expose one user’s drafts to another user.
+
 2. What would happen if you set `timeout=None` on the post list cache?
 
+   If `timeout=None` was used on the post list cache, the cached data would never expire automatically. This could improve performance, but it could also cause stale data problems because users may continue seeing outdated posts unless the cache is manually invalidated.
+
+
 3. In what situation would caching `/my-drafts/` actually cause a bug even with the correct user-specific key?
+
    *(Hint: think about what happens when a user saves a new draft)*
 
----
+   Caching `/my-drafts/` could still cause a bug if a user creates, edits, or deletes a draft but the cache is not invalidated afterward. In that case, the user would continue seeing outdated draft data from the cache instead of the latest version from the database.
 
 ## Key Concepts Checklist
 
 By the end of this activity you should be able to:
 
-- [ ] Explain what cache-aside (lazy loading) means in your own words
-- [ ] Design a cache key that is shared, user-specific, or query-aware as needed
-- [ ] Explain why authentication must happen **before** the cache lookup
-- [ ] Implement cache invalidation when underlying data changes
-- [ ] Identify a cache key bug and explain its security impact
+- [x] Explain what cache-aside (lazy loading) means in your own words
+- [x] Design a cache key that is shared, user-specific, or query-aware as needed
+- [x] Explain why authentication must happen **before** the cache lookup
+- [x] Implement cache invalidation when underlying data changes
+- [x] Identify a cache key bug and explain its security impact
 
 ---
 

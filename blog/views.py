@@ -56,9 +56,21 @@ class PostListView(APIView):
         # ---------------------------------------------------------------
 
         # REMOVE these two lines once you implement the cache below
-        posts = Post.objects.filter(status=Post.STATUS_PUBLISHED).select_related("author")
-        serializer = PostSerializer(posts, many=True)
-        return Response(serializer.data)
+        cache_key = "posts:list"
+
+        data = cache.get(cache_key)
+
+        if data is None:
+            posts = Post.objects.filter(
+                status=Post.STATUS_PUBLISHED
+            ).select_related("author")
+
+            serializer = PostSerializer(posts, many=True)
+            data = serializer.data
+
+            cache.set(cache_key, data, timeout=300)
+
+        return Response(data)
 
     def post(self, request):
         # ---------------------------------------------------------------
@@ -72,6 +84,8 @@ class PostListView(APIView):
         if serializer.is_valid():
             serializer.save(author=request.user)
             # YOUR CACHE INVALIDATION CODE HERE
+            cache.delete("posts:list")
+
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -100,15 +114,28 @@ class PostDetailView(APIView):
         # ---------------------------------------------------------------
 
         # REMOVE these lines once you implement the cache below
-        try:
-            post = Post.objects.select_related("author").get(
-                id=post_id, status=Post.STATUS_PUBLISHED
-            )
-        except Post.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        cache_key = f"posts:detail:{post_id}"
 
-        serializer = PostSerializer(post)
-        return Response(serializer.data)
+        data = cache.get(cache_key)
+
+        if data is None:
+            try:
+                post = Post.objects.select_related("author").get(
+                    id=post_id,
+                    status=Post.STATUS_PUBLISHED
+                )
+            except Post.DoesNotExist:
+                return Response(
+                    {"detail": "Not found."},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+
+            serializer = PostSerializer(post)
+            data = serializer.data
+
+            cache.set(cache_key, data, timeout=600)
+
+        return Response(data)
 
 
 # ---------------------------------------------------------------------------
@@ -140,13 +167,25 @@ class MyDraftsView(APIView):
         # ---------------------------------------------------------------
 
         # REMOVE these lines once you implement the cache below
-        drafts = Post.objects.filter(
-            author=request.user,
-            status=Post.STATUS_DRAFT
-        ).select_related("author")
+        # SECURITY NOTE:
+        # Using a shared key like "my-drafts" for all users would allow
+        # one user to receive another user's cached draft data.
+        cache_key = f"user:{request.user.id}:drafts"
 
-        serializer = PostSerializer(drafts, many=True)
-        return Response(serializer.data)
+        data = cache.get(cache_key)
+
+        if data is None:
+            drafts = Post.objects.filter(
+                author=request.user,
+                status=Post.STATUS_DRAFT
+            ).select_related("author")
+
+            serializer = PostSerializer(drafts, many=True)
+            data = serializer.data
+
+            cache.set(cache_key, data, timeout=120)
+
+        return Response(data)
 
 
 # ---------------------------------------------------------------------------
